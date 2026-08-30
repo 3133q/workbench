@@ -32,7 +32,7 @@ t2 = r.json()["token"]
 h1 = {"Authorization": f"Bearer {t1}"}
 h2 = {"Authorization": f"Bearer {t2}"}
 
-r = c.put("/api/me/classes", json={"head_class_name": "高一(1)班", "teach_class_names": []}, headers=h1)
+r = c.put("/api/me/classes", json={"head_class_name": "高一(1)班", "teach_classes": []}, headers=h1)
 show("t1 设置班主任班级", r)
 
 r = c.get("/api/students", headers=h2)
@@ -59,7 +59,7 @@ show("名单导入-确认", r)
 r = c.get("/api/students?size=100", headers=h1)
 show("t1 学生列表(应含寄读标志)", r)
 
-r = c.put("/api/me/classes", json={"head_class_name": "高一(2)班", "teach_class_names": []}, headers=h2)
+r = c.put("/api/me/classes", json={"head_class_name": "高一(2)班", "teach_classes": []}, headers=h2)
 show("t2 设置自己的班级", r)
 
 r = c.get("/api/students?size=100", headers=h2)

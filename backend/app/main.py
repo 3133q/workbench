@@ -10,8 +10,8 @@ from starlette.responses import FileResponse, Response
 from . import models
 from .config import ADMIN_PASSWORD, ADMIN_USERNAME
 from .database import Base, SessionLocal, engine
-from .routers import (admin, auth, categories, exports, fund, grades, homework, me, records,
-                      reminders, seats, students)
+from .routers import (admin, announcements, auth, categories, exports, feedback, fund,
+                      grades, homework, me, records, reminders, seats, students)
 from .security import hash_password
 
 # 奖励类别是“种类”（什么事值得表扬），处理措施（表扬/发奖状等）在 records defaults 里
@@ -71,6 +71,8 @@ def run_migrations():
         _add_cols(db, "categories", {"score": "INTEGER DEFAULT 0"})
         _add_cols(db, "classes", {"academic_year": "VARCHAR(20) DEFAULT ''",
                                   "term": "VARCHAR(10) DEFAULT ''"})
+        _add_cols(db, "teacher_classes", {"subject": "VARCHAR(50) DEFAULT ''"})
+        _add_cols(db, "announcements", {"files": "TEXT DEFAULT '[]'"})
         # 给已有默认类别补操行分值（仅补未设置的）
         for group, name, score in DEFAULT_CATEGORIES:
             db.execute(text("UPDATE categories SET score = :s WHERE class_id IS NULL AND name = :n AND score = 0"),
@@ -111,6 +113,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def html_no_cache(request, call_next):
+    """入口页(html)每次使用前向服务器校验，更新后老师重开页面即得新版，无需强刷。
+    带哈希的 JS/CSS 不受影响，仍走浏览器缓存。"""
+    response = await call_next(request)
+    if response.headers.get("content-type", "").startswith("text/html"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
 app.include_router(auth.router)
 app.include_router(me.router)
 app.include_router(me.classes_router)
@@ -124,6 +136,8 @@ app.include_router(seats.router)
 app.include_router(reminders.router)
 app.include_router(homework.router)
 app.include_router(fund.router)
+app.include_router(announcements.router)
+app.include_router(feedback.router)
 
 class SpaStaticFiles(StaticFiles):
     """SPA 历史路由回退：请求一个不存在的文件/路径时，回退到 index.html。"""

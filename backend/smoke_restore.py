@@ -73,7 +73,7 @@ if _r:
     _con.execute("DELETE FROM seat_layouts WHERE class_id = ?", (_cid,))
 _con.commit()
 _con.close()
-_, me = req("PUT", "/me/classes", token, {"head_class_name": cls_name, "teach_class_names": []})
+_, me = req("PUT", "/me/classes", token, {"head_class_name": cls_name, "teach_classes": []})
 assert me.get("head_class") and me["head_class"]["name"] == cls_name, me
 
 # 建学生

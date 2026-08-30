@@ -30,7 +30,7 @@ class StudentIn(BaseModel):
 
 class MeClassesIn(BaseModel):
     head_class_name: str = ""
-    teach_class_names: list[str] = []
+    teach_classes: list[dict] = []  # [{name: 班级名, subject: 所教科目}]
     academic_year: str = ""
     term: str = ""
 

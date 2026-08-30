@@ -9,7 +9,10 @@ const routes = [
     component: () => import('./views/Layout.vue'),
     meta: { auth: true },
     children: [
-      { path: '', redirect: '/dashboard' },
+      { path: '', redirect: () => {
+        const user = JSON.parse(localStorage.getItem('user') || 'null')
+        return user?.role === 'admin' ? '/admin' : '/dashboard'
+      } },
       { path: 'dashboard', component: () => import('./views/Dashboard.vue') },
       { path: 'students', component: () => import('./views/Students.vue') },
       { path: 'records', component: () => import('./views/Records.vue') },
@@ -23,6 +26,8 @@ const routes = [
       { path: 'duty', component: () => import('./views/Duty.vue') },
       { path: 'report', component: () => import('./views/Report.vue') },
       { path: 'reminders', component: () => import('./views/Reminders.vue') },
+      { path: 'announcements', component: () => import('./views/Announcements.vue') },
+      { path: 'feedback', component: () => import('./views/Feedback.vue') },
       { path: 'settings', component: () => import('./views/Settings.vue') },
       { path: 'admin', component: () => import('./views/Admin.vue'), meta: { admin: true } },
     ],

@@ -15,8 +15,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .config import DATA_DIR
-from .models import (Category, Class, ClassFund, Exam, ExamScore, Homework,
-                     Record, Reminder, SeatLayout, Session as Sess, Student, User)
+from .models import (Announcement, AnnouncementRead, Category, Class, ClassFund, Exam,
+                     ExamScore, Feedback, Homework, Record, Reminder, SeatLayout,
+                     Session as Sess, Student, User)
 
 FUND_DIR = os.path.join(DATA_DIR, "fund")
 HW_DIR = os.path.join(DATA_DIR, "homework")
@@ -117,6 +118,9 @@ def clear_all_platform(db: Session, keep_users: bool = False) -> dict:
            "funds": db.query(ClassFund).delete(synchronize_session=False),
            "categories": db.query(Category).filter(Category.class_id.isnot(None))
                          .delete(synchronize_session=False),  # 系统默认类别保留
+           "announcements": db.query(Announcement).delete(synchronize_session=False),
+           "announcement_reads": db.query(AnnouncementRead).delete(synchronize_session=False),
+           "feedbacks": db.query(Feedback).delete(synchronize_session=False),
            }
     # 班级表
     cnt["classes"] = db.query(Class).delete(synchronize_session=False)

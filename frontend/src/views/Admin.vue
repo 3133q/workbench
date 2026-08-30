@@ -14,6 +14,9 @@
       <el-table-column label="任教班级">
         <template #default="{ row }">{{ row.teach_classes?.map(c => c.name).join('、') || '-' }}</template>
       </el-table-column>
+      <el-table-column label="任课科目">
+        <template #default="{ row }">{{ (row.teach_classes || []).map(c => c.subject).filter(Boolean).join('、') || '-' }}</template>
+      </el-table-column>
       <el-table-column label="状态" width="80">
         <template #default="{ row }">
           <el-tag :type="row.is_active ? 'success' : 'danger'">{{ row.is_active ? '正常' : '停用' }}</el-tag>
@@ -48,6 +51,46 @@
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
         <el-button type="primary" @click="saveEdit">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-divider content-position="left" style="max-width:960px;margin-top:32px">反馈管理</el-divider>
+    <el-card style="max-width:960px">
+      <el-table :data="feedbacks" border size="small">
+        <el-table-column label="用户" width="120">
+          <template #default="{ row }">{{ row.display_name || row.username }}</template>
+        </el-table-column>
+        <el-table-column prop="ftype" label="类型" width="70" />
+        <el-table-column prop="content" label="内容" min-width="220" show-overflow-tooltip />
+        <el-table-column prop="contact" label="联系方式" width="120">
+          <template #default="{ row }">{{ row.contact || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="80">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.status === 'handled' ? 'success' : 'warning'">
+              {{ row.status === 'handled' ? '已处理' : '待处理' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="created_at" label="时间" width="130" />
+        <el-table-column label="操作" width="150">
+          <template #default="{ row }">
+            <el-button size="small" @click="openReply(row)">{{ row.reply ? '修改回复' : '回复' }}</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-empty v-if="!feedbacks.length" description="暂无反馈" :image-size="70" />
+    </el-card>
+
+    <el-dialog v-model="replyVisible" title="回复反馈" width="520px">
+      <div style="background:#f5f8fc;border-radius:8px;padding:10px 14px;margin-bottom:12px;color:#606266;line-height:1.7">
+        {{ replyForm.content }}
+      </div>
+      <el-input v-model="replyForm.reply" type="textarea" :rows="4" placeholder="填写回复内容（用户在反馈中心可见）" />
+      <el-checkbox v-model="replyForm.handled" style="margin-top:10px">标记为已处理</el-checkbox>
+      <template #footer>
+        <el-button @click="replyVisible = false">取消</el-button>
+        <el-button type="primary" :loading="replying" @click="saveReply">保存回复</el-button>
       </template>
     </el-dialog>
 
@@ -86,9 +129,11 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../api'
+import { getToken } from '../auth'
 
 const users = ref([])
 const classes = ref([])
+const feedbacks = ref([])
 const editVisible = ref(false)
 const editForm = ref({})
 
@@ -99,6 +144,43 @@ async function load() {
     const { data: c } = await api.get('/classes')
     classes.value = c
   } catch { /* 忽略 */ }
+  try {
+    const { data: fb } = await api.get('/feedback/list')
+    feedbacks.value = fb
+  } catch { /* 忽略 */ }
+}
+
+// —— 反馈回复 ——
+const replyVisible = ref(false)
+const replying = ref(false)
+const replyForm = ref({ id: null, content: '', reply: '', handled: false })
+
+function openReply(row) {
+  replyForm.value = {
+    id: row.id,
+    content: row.content,
+    reply: row.reply || '',
+    handled: row.status === 'handled',
+  }
+  replyVisible.value = true
+}
+
+async function saveReply() {
+  replying.value = true
+  try {
+    await api.put(`/feedback/${replyForm.value.id}`, {
+      reply: replyForm.value.reply,
+      status: replyForm.value.handled ? 'handled' : 'new',
+    })
+    ElMessage.success('已保存')
+    replyVisible.value = false
+    const { data: fb } = await api.get('/feedback/list')
+    feedbacks.value = fb
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || '保存失败')
+  } finally {
+    replying.value = false
+  }
 }
 
 function openEdit(row) {
@@ -134,7 +216,7 @@ async function saveEdit() {
 const restoringDb = ref(false)
 async function backupDb() {
   try {
-    const token = localStorage.getItem('token') || ''
+    const token = getToken()
     const resp = await fetch('/api/export/backup-all', { headers: { Authorization: `Bearer ${token}` } })
     if (!resp.ok) {
       let msg = '备份失败'

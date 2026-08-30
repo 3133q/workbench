@@ -29,11 +29,14 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
 def profile_of(user: User, db: Session) -> dict:
     head = db.get(Class, user.head_class_id) if user.head_class_id else None
     rows = db.execute(teacher_classes.select().where(teacher_classes.c.user_id == user.id)).all()
-    teach_ids = [r.class_id for r in rows]
     teach = []
-    if teach_ids:
-        for c in db.query(Class).filter(Class.id.in_(teach_ids)).all():
-            teach.append({"id": c.id, "name": c.name})
+    if rows:
+        cls_map = {c.id: c for c in
+                   db.query(Class).filter(Class.id.in_([r.class_id for r in rows])).all()}
+        for r in rows:
+            c = cls_map.get(r.class_id)
+            if c:
+                teach.append({"id": c.id, "name": c.name, "subject": getattr(r, "subject", "") or ""})
     return {
         "id": user.id,
         "username": user.username,

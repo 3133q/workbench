@@ -12,6 +12,7 @@ teacher_classes = Table(
     "teacher_classes", Base.metadata,
     Column("user_id", Integer, ForeignKey("users.id"), primary_key=True),
     Column("class_id", Integer, ForeignKey("classes.id"), primary_key=True),
+    Column("subject", String(50), default=""),  # 该老师在此班所教科目
 )
 
 
@@ -179,4 +180,38 @@ class Session(Base):
     user_id = Column(Integer, ForeignKey("users.id"), index=True)
     token = Column(String(64), unique=True, index=True)
     expires_at = Column(DateTime)
+    created_at = Column(DateTime, default=datetime.now)
+
+
+class Announcement(Base):
+    """平台公告：管理员发布，全体用户可见，可带附件"""
+    __tablename__ = "announcements"
+    id = Column(Integer, primary_key=True)
+    title = Column(String(200), nullable=False)
+    content = Column(Text, default="")
+    files = Column(Text, default="[]")  # JSON [{name, path, size}]
+    created_by = Column(Integer, ForeignKey("users.id"))
+    created_at = Column(DateTime, default=datetime.now)
+
+
+class AnnouncementRead(Base):
+    """公告已读标记：每个用户对每条公告最多一条"""
+    __tablename__ = "announcement_reads"
+    __table_args__ = (UniqueConstraint("announcement_id", "user_id", name="uq_ann_user"),)
+    id = Column(Integer, primary_key=True)
+    announcement_id = Column(Integer, ForeignKey("announcements.id"), index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
+    read_at = Column(DateTime, default=datetime.now)
+
+
+class Feedback(Base):
+    """用户反馈：提交后存库，可邮件通知管理员，管理员可回复"""
+    __tablename__ = "feedbacks"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
+    ftype = Column(String(20), default="建议")   # 建议 / 问题 / 其他
+    content = Column(Text, nullable=False)
+    contact = Column(String(100), default="")
+    status = Column(String(10), default="new")   # new / handled
+    reply = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.now)

@@ -24,10 +24,23 @@
           <span style="color:#909399;font-size:13px;margin-left:10px">仅用于标识，不影响功能</span>
         </el-form-item>
         <el-form-item label="任教班级">
-          <el-select v-model="teachNames" multiple filterable allow-create default-first-option
-                     placeholder="选择已有班级，或输入新班级名" style="width:100%;max-width:520px">
-            <el-option v-for="c in allClasses" :key="c.id" :label="c.name" :value="c.name" />
-          </el-select>
+          <div style="width:100%;max-width:640px">
+            <div v-for="(item, idx) in teachList" :key="idx" class="teach-row">
+              <el-select v-model="item.name" filterable allow-create default-first-option
+                         placeholder="选择班级或输入新班级名" style="flex:1;min-width:180px">
+                <el-option v-for="c in allClasses" :key="c.id" :label="c.name" :value="c.name" />
+              </el-select>
+              <el-select v-model="item.subject" filterable allow-create default-first-option
+                         placeholder="所教科目" style="width:150px">
+                <el-option v-for="s in knownSubjects" :key="s" :label="s" :value="s" />
+              </el-select>
+              <el-button type="danger" text :icon="Delete" @click="teachList.splice(idx, 1)" />
+            </div>
+            <el-button size="small" :icon="Plus" @click="teachList.push({ name: '', subject: '' })">
+              添加任教班级
+            </el-button>
+            <p class="teach-tip">填写所教科目后，可在「成绩分析」里切换到该班，导入并分析这一科的成绩。</p>
+          </div>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="saving" @click="save">保存设置</el-button>
@@ -154,13 +167,15 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Delete, Plus } from '@element-plus/icons-vue'
 import api, { download } from '../api'
 
 const headName = ref('')
 const academicYear = ref('')
 const term = ref('')
-const teachNames = ref([])
+const teachList = ref([])
 const allClasses = ref([])
+const knownSubjects = ref([])
 const saving = ref(false)
 const archiving = ref(false)
 const shareAcc = ref(null)
@@ -173,12 +188,16 @@ onMounted(async () => {
     headName.value = data.head_class?.name || ''
     academicYear.value = data.head_class?.academic_year || ''
     term.value = data.head_class?.term || ''
-    teachNames.value = data.teach_classes?.map(c => c.name) || []
+    teachList.value = (data.teach_classes || []).map(c => ({ name: c.name, subject: c.subject || '' }))
     if (data.head_class) loadShare()
   } catch { /* 忽略 */ }
   try {
     const { data } = await api.get('/classes')
     allClasses.value = data
+  } catch { /* 忽略 */ }
+  try {
+    const { data } = await api.get('/grades/subjects')
+    knownSubjects.value = data
   } catch { /* 忽略 */ }
 })
 
@@ -218,7 +237,7 @@ async function save() {
   try {
     const { data } = await api.put('/me/classes', {
       head_class_name: headName.value,
-      teach_class_names: teachNames.value,
+      teach_classes: teachList.value.filter(t => t.name && t.name.trim()),
       academic_year: academicYear.value,
       term: term.value,
     })
@@ -400,6 +419,20 @@ async function clearMyClassData() {
 
 .base-form {
   max-width: 640px;
+}
+
+.teach-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.teach-tip {
+  margin: 8px 0 0;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .card-grid {

@@ -4,13 +4,26 @@
       <span>成绩分析</span>
       <span>
         <el-button type="warning" @click="openCompare" v-if="exams.length >= 2"><el-icon><DataAnalysis /></el-icon> 跨考试对比</el-button>
-        <el-button @click="exportBackup"><el-icon><FolderOpened /></el-icon> 备份数据</el-button>
+        <el-button v-if="isTeachMode" type="success" @click="openTeachCompare">
+          <el-icon><TrendCharts /></el-icon> 与班主任班对比
+        </el-button>
+        <el-button v-if="!isTeachMode" @click="exportBackup"><el-icon><FolderOpened /></el-icon> 备份数据</el-button>
         <el-button type="primary" @click="openImport"><el-icon><Upload /></el-icon> 导入成绩</el-button>
       </span>
     </h2>
 
-    <el-alert v-if="!me.head_class" type="warning" :closable="false" show-icon
-              title="请先在「班级设置」里设置班主任班级。" />
+    <div v-if="classOptions.length" class="class-switch">
+      <span class="cs-label">当前班级</span>
+      <el-select v-model="activeClassId" style="width:300px" @change="onClassSwitch">
+        <el-option v-for="opt in classOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+      </el-select>
+      <span v-if="isTeachMode" class="cs-tip">
+        任课班模式：只导入和分析你所教「{{ teachSubject || '未设科目' }}」这一科的成绩
+      </span>
+    </div>
+
+    <el-alert v-if="!me.head_class && !me.teach_classes?.length" type="warning" :closable="false" show-icon
+              title="请先在「班级设置」里设置班主任班级或任教班级。" />
 
     <template v-else>
       <el-card>
@@ -24,7 +37,7 @@
               <span>{{ e.subjects.length }} 科</span>
               <span>{{ e.student_count }} 人</span>
             </div>
-            <el-button size="small" text @click.stop="exportExam(e)">导出</el-button>
+            <el-button v-if="!isTeachMode" size="small" text @click.stop="exportExam(e)">导出</el-button>
             <el-button size="small" text type="danger" style="margin-left:auto"
                        @click.stop="removeExam(e)">删除</el-button>
           </div>
@@ -35,7 +48,12 @@
       <el-card v-if="examDetail" style="margin-top:16px">
         <template #header>
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <span>「{{ examDetail.name }}」全班分析</span>
+            <span>
+              「{{ examDetail.name }}」全班分析
+              <el-tag v-if="examDetail.mode === 'teach'" type="success" size="small" style="margin-left:8px">
+                科目：{{ examDetail.teach_subject }}
+              </el-tag>
+            </span>
             <span>
               <el-button v-if="hasGradePool" size="small" type="primary" @click="openGradeCompare"><el-icon><DataAnalysis /></el-icon> 与年段对比</el-button>
               <el-button size="small" @click="examDetail = null">收起</el-button>
@@ -63,13 +81,13 @@
         <el-table :data="examDetail.detail" border size="small" style="margin-top:16px">
           <el-table-column prop="grade_rank" label="级排名" width="70" />
           <el-table-column prop="class_rank" label="班排名" width="70" />
-          <el-table-column prop="seat_no" label="座号" width="60" />
+          <el-table-column v-if="!isTeachMode" prop="seat_no" label="座号" width="60" />
           <el-table-column prop="name" label="姓名" width="100" fixed="left" />
           <el-table-column v-for="sub in examDetail.subjects" :key="sub" :prop="sub" :label="sub" min-width="70">
             <template #default="{ row }">{{ row.scores[sub] ?? '-' }}</template>
           </el-table-column>
-          <el-table-column prop="total" label="总分" width="90" sortable />
-          <el-table-column label="操作" width="90" fixed="right">
+          <el-table-column v-if="!isTeachMode" prop="total" label="总分" width="90" sortable />
+          <el-table-column v-if="!isTeachMode" label="操作" width="90" fixed="right">
             <template #default="{ row }">
               <el-button size="small" @click="goStudent(row)">分析</el-button>
             </template>
@@ -238,6 +256,54 @@
         <el-button @click="gradeCmpVisible = false">关闭</el-button>
       </template>
     </el-dialog>
+
+    <!-- 班主任班 vs 任课班 科目对比 -->
+    <el-dialog v-model="teachCmpVisible" width="1060px" destroy-on-close
+               @opened="renderTeachCmpCharts"
+               :title="teachCmpData ? `「${teachCmpData.subject}」班主任班 vs 任课班 对比` : '与班主任班对比'">
+      <div v-if="teachCmpLoading" v-loading="true" style="height:200px"></div>
+      <template v-else-if="teachCmpData">
+        <el-alert v-if="!teachCmpData.pairs.length" type="warning" :closable="false" show-icon
+                  title="没有找到可配对的考试：请确认两个班导入时的考试名称一致（比如都叫「月考」），且班主任班的考试包含这一科。" />
+        <template v-else>
+          <div ref="teachCmpAvgEl" style="height:280px"></div>
+          <div ref="teachCmpPassEl" style="height:240px;margin-top:10px"></div>
+          <el-table :data="teachCmpRows" border size="small" style="margin-top:14px">
+            <el-table-column prop="name" label="考试" width="150" />
+            <el-table-column prop="exam_date" label="日期" width="110" />
+            <el-table-column label="班主任班均分" width="110">
+              <template #default="{ row }">{{ row.head?.avg ?? '-' }}</template>
+            </el-table-column>
+            <el-table-column label="任课班均分" width="110">
+              <template #default="{ row }">{{ row.teach?.avg ?? '-' }}</template>
+            </el-table-column>
+            <el-table-column label="差值" width="90">
+              <template #default="{ row }">
+                <el-tag v-if="row.diff != null" size="small" :type="row.diff >= 0 ? 'success' : 'danger'">
+                  {{ row.diff > 0 ? '+' : '' }}{{ row.diff }}
+                </el-tag>
+                <span v-else>-</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="班主任班最高/最低" width="130">
+              <template #default="{ row }">{{ row.head ? `${row.head.max} / ${row.head.min}` : '-' }}</template>
+            </el-table-column>
+            <el-table-column label="任课班最高/最低" width="130">
+              <template #default="{ row }">{{ row.teach ? `${row.teach.max} / ${row.teach.min}` : '-' }}</template>
+            </el-table-column>
+            <el-table-column label="班主任班及格%" width="120">
+              <template #default="{ row }">{{ row.head?.pass_rate ?? '-' }}</template>
+            </el-table-column>
+            <el-table-column label="任课班及格%" width="110">
+              <template #default="{ row }">{{ row.teach?.pass_rate ?? '-' }}</template>
+            </el-table-column>
+          </el-table>
+        </template>
+      </template>
+      <template #footer>
+        <el-button @click="teachCmpVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -254,6 +320,29 @@ const router = useRouter()
 const me = ref(JSON.parse(localStorage.getItem('user') || 'null'))
 const exams = ref([])
 
+// —— 班级切换：'head'=班主任班，数字=任课班 ——
+const activeClassId = ref('head')
+const classOptions = computed(() => {
+  const opts = []
+  if (me.value?.head_class) opts.push({ value: 'head', label: `班主任班：${me.value.head_class.name}` })
+  for (const c of me.value?.teach_classes || []) {
+    opts.push({ value: String(c.id), label: `任课：${c.name}${c.subject ? `（${c.subject}）` : ''}` })
+  }
+  return opts
+})
+const isTeachMode = computed(() => activeClassId.value !== 'head' && !!activeClassId.value)
+const teachSubject = computed(() =>
+  (me.value?.teach_classes || []).find(c => String(c.id) === activeClassId.value)?.subject || '')
+const classParams = computed(() => isTeachMode.value ? { class_id: activeClassId.value } : {})
+
+async function onClassSwitch() {
+  examDetail.value = null
+  compareData.value = null
+  teachCmpData.value = null
+  router.replace({ query: {} })
+  await loadExams()
+}
+
 const examDetail = ref(null)
 // 是否识别到年段成绩（导入的文件包含其他班的数据，年段均分才有意义）
 const hasGradePool = computed(() => !!examDetail.value?.has_grade_pool)
@@ -265,7 +354,7 @@ const subjPassEl = ref(null)
 let charts = []
 
 async function loadExams() {
-  try { exams.value = (await api.get('/grades/exams')).data } catch {}
+  try { exams.value = (await api.get('/grades/exams', { params: classParams.value })).data } catch {}
 }
 
 function renderCharts() {
@@ -315,11 +404,14 @@ function renderCharts() {
     }
   })
 }
-function onResize() { charts.forEach(c => c?.resize()) }
+function onResize() {
+  charts.forEach(c => c?.resize())
+  teachCmpCharts.forEach(c => c?.resize())
+}
 
 async function openExam(e) {
   try {
-    examDetail.value = (await api.get(`/grades/exam/${e.id}`)).data
+    examDetail.value = (await api.get(`/grades/exam/${e.id}`, { params: classParams.value })).data
     renderCharts()
     // 把当前考试记在 URL 上：刷新/返回后仍回到该考试详情
     router.replace({ query: { ...route.query, exam: e.id } })
@@ -350,8 +442,12 @@ async function exportBackup() {
 }
 async function removeExam(e) {
   try { await ElMessageBox.confirm(`删除考试「${e.name}」及其全部成绩？`, '删除', { type: 'warning' }) } catch { return }
-  await api.post(`/grades/exams/${e.id}/delete`)
+  await api.post(`/grades/exams/${e.id}/delete`, null, { params: classParams.value })
   ElMessage.success('已删除')
+  if (examDetail.value?.id === e.id) {
+    examDetail.value = null
+    router.replace({ query: {} })
+  }
   loadExams()
 }
 
@@ -386,6 +482,7 @@ async function preview() {
     const fd = new FormData()
     fd.append('file', impFile.value)
     fd.append('sheet_index', String(impSheet.value))
+    fd.append('class_id', isTeachMode.value ? activeClassId.value : '0')
     const { data } = await api.post('/grades/preview', fd)
     impSheets.value = data.sheets
     impRowCount.value = data.row_count
@@ -397,6 +494,25 @@ async function preview() {
       else if (c.fields[0]) colMap.value[c.index] = c.fields[0]
       else if (c.label && c.label === '总分') colMap.value[c.index] = 'total'
     })
+    // 任课班模式：只导入所教科目的分数，总分和其他科目忽略
+    if (isTeachMode.value && teachSubject.value) {
+      const sub = teachSubject.value
+      const m = {}
+      data.columns.forEach(c => {
+        const f0 = c.fields[0] || ''
+        const label = c.label || ''
+        if (f0 === 'name') m[c.index] = 'name'
+        else if (f0 === 'class_') m[c.index] = 'class_'
+        else if (f0 === `subject:${sub}` || label === sub ||
+                 (f0.startsWith('subject:') && (label.includes(sub) || sub.includes(label)))) {
+          m[c.index] = `subject:${sub}`
+        }
+      })
+      if (!Object.values(m).includes(`subject:${sub}`)) {
+        ElMessage.warning(`没有自动识别到「${sub}」列，请在下方下拉里手动选择「科目：${sub}」`)
+      }
+      colMap.value = m
+    }
   } catch (e) {
     ElMessage.error(e.response?.data?.detail || '解析失败')
     resetPreview()
@@ -412,6 +528,7 @@ async function doImport() {
     fd.append('mapping', JSON.stringify(colMap.value))
     fd.append('exam_name', examName.value.trim())
     fd.append('exam_date', examDate.value || '')
+    fd.append('class_id', isTeachMode.value ? activeClassId.value : '0')
     const { data } = await api.post('/grades/import', fd)
     ElMessage.success(`导入完成：${data.imported} 名学生，${data.subjects.length} 科`)
     importVisible.value = false
@@ -494,7 +611,7 @@ async function loadCompare() {
   if (compareExamIds.value.length < 2) return ElMessage.warning('请勾选至少两场考试')
   comparing.value = true
   try {
-    const { data } = await api.get('/grades/compare', { params: { eids: compareExamIds.value.join(',') } })
+    const { data } = await api.get('/grades/compare', { params: { eids: compareExamIds.value.join(','), ...classParams.value } })
     compareData.value = data
     await nextTick()
     await afterCompareOpen()
@@ -568,6 +685,69 @@ function openGradeCompare() {
   setTimeout(() => { gradeCmpLoading.value = false }, 100)
 }
 
+// 班主任班 vs 任课班 对比
+const teachCmpVisible = ref(false)
+const teachCmpLoading = ref(false)
+const teachCmpData = ref(null)
+const teachCmpAvgEl = ref(null)
+const teachCmpPassEl = ref(null)
+let teachCmpCharts = []
+
+const teachCmpRows = computed(() => (teachCmpData.value?.pairs || []).map(p => ({
+  ...p,
+  diff: (p.head?.avg != null && p.teach?.avg != null)
+    ? Math.round((p.head.avg - p.teach.avg) * 10) / 10 : null,
+})))
+
+async function openTeachCompare() {
+  teachCmpVisible.value = true
+  teachCmpLoading.value = true
+  teachCmpData.value = null
+  try {
+    const { data } = await api.get('/grades/teach-compare', { params: { class_id: activeClassId.value } })
+    teachCmpData.value = data
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || '对比失败')
+    teachCmpVisible.value = false
+  } finally {
+    // 必须先关 loading 让图表 DOM 挂载，再等一帧渲染，否则 ref 为空画不出来
+    teachCmpLoading.value = false
+    await nextTick()
+    renderTeachCmpCharts()
+  }
+}
+
+function renderTeachCmpCharts() {
+  teachCmpCharts.forEach(c => { try { c.dispose() } catch {} })
+  teachCmpCharts = []
+  const d = teachCmpData.value
+  if (!d || !d.pairs.length) return
+  const names = d.pairs.map(p => p.name)
+  const mkChart = (el, title, max, headData, teachData) => {
+    if (!el) return
+    const c = echarts.init(el)
+    c.setOption({
+      title: { text: title, textStyle: { fontSize: 13 } },
+      tooltip: { trigger: 'axis' },
+      legend: { top: 24, data: [d.head_class, d.teach_class] },
+      grid: { left: 45, right: 20, top: 56, bottom: 30 },
+      xAxis: { type: 'category', data: names },
+      yAxis: { type: 'value', scale: true, ...(max ? { max } : {}) },
+      series: [
+        { name: d.head_class, type: 'line', smooth: true, data: headData,
+          itemStyle: { color: '#409eff' }, lineStyle: { width: 3, color: '#409eff' } },
+        { name: d.teach_class, type: 'line', smooth: true, data: teachData,
+          itemStyle: { color: '#67c23a' }, lineStyle: { width: 3, color: '#67c23a' } },
+      ],
+    })
+    teachCmpCharts.push(c)
+  }
+  mkChart(teachCmpAvgEl.value, `「${d.subject}」平均分走势`, 0,
+    d.pairs.map(p => p.head?.avg ?? null), d.pairs.map(p => p.teach?.avg ?? null))
+  mkChart(teachCmpPassEl.value, `「${d.subject}」及格率% 走势`, 100,
+    d.pairs.map(p => p.head?.pass_rate ?? null), d.pairs.map(p => p.teach?.pass_rate ?? null))
+}
+
 async function refreshMe() {
   try {
     const { data } = await api.get('/auth/me')
@@ -581,6 +761,9 @@ function goStudent(row) {
 }
 onMounted(async () => {
   await refreshMe()
+  if (!me.value?.head_class && me.value?.teach_classes?.length) {
+    activeClassId.value = String(me.value.teach_classes[0].id)
+  }
   await loadExams()
   window.addEventListener('resize', onResize)
   loadExamFromQuery()
@@ -590,10 +773,14 @@ onBeforeUnmount(() => {
   charts.forEach(c => c?.dispose())
   trendChart?.dispose()
   rankCharts.forEach(c => { try { c.dispose() } catch {} })
+  teachCmpCharts.forEach(c => { try { c.dispose() } catch {} })
 })
 </script>
 
 <style scoped>
+.class-switch { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.cs-label { color: #606266; font-size: 14px; }
+.cs-tip { color: #909399; font-size: 13px; }
 .exam-list { display: flex; flex-direction: column; gap: 8px; }
 .exam-item { display: flex; align-items: center; gap: 16px; padding: 10px 14px; border: 1px solid #ebeef5; border-radius: 6px; cursor: pointer; }
 .exam-item:hover { border-color: #409eff; background: #f5faff; }

@@ -22,6 +22,8 @@ frontend/node_modules/
 .env
 .env.local
 *.env
+# 含管理员密码和邮件授权码，不入库
+backend/app/config.py
 
 # 临时文件
 *.tmp

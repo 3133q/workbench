@@ -91,18 +91,19 @@ def save_classes(body: MeClassesIn, user: User = Depends(get_current_user),
         if body.term:
             c.term = body.term.strip()
 
-    teach_ids = []
-    for n in body.teach_class_names:
-        n = n.strip()
-        if not n:
+    teach_entries = []
+    for item in body.teach_classes:
+        name = str(item.get("name", "")).strip()
+        subject = str(item.get("subject", "")).strip()
+        if not name:
             continue
-        c = find_or_create_class(db, n)
+        c = find_or_create_class(db, name)
         if c.id == user.head_class_id:
             continue
-        teach_ids.append(c.id)
+        teach_entries.append((c.id, subject))
     db.execute(teacher_classes.delete().where(teacher_classes.c.user_id == user.id))
-    for cid in teach_ids:
-        db.execute(teacher_classes.insert().values(user_id=user.id, class_id=cid))
+    for cid, subject in teach_entries:
+        db.execute(teacher_classes.insert().values(user_id=user.id, class_id=cid, subject=subject))
     db.commit()
     return profile_of(user, db)
 
