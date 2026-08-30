@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.egg-info/
+
+# 数据文件
+backend/data/
+*.db
+*.sqlite
+
+# 上传的附件
+backend/data/homework/
+backend/data/fund/
+
+# 前端构建产物
+frontend/dist/
+frontend/node_modules/
+
+# 环境配置
+.env
+.env.local
+*.env
+
+# 临时文件
+*.tmp
+*.swp
+*~
+~$*
+
+# Excel 测试文件
+*.xlsx
+*.xls
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 本地部署指南（含服务器密码）
+DEPLOY_GUIDE.md
+workbench_upload.tar.gz
