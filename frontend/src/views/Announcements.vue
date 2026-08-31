@@ -96,6 +96,8 @@ async function load() {
     if (unreadIds.length) {
       await api.post('/announcements/mark-read', { ids: unreadIds })
       items.value = items.value.map(a => ({ ...a, is_read: true }))
+      // 通知 Layout 刷新未读数
+      window.dispatchEvent(new CustomEvent('announcements-read'))
     }
   } catch { /* 忽略 */ } finally {
     loading.value = false

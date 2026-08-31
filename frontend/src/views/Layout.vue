@@ -19,7 +19,7 @@
           <el-menu-item index="/reminders"><el-icon><Bell /></el-icon><span>事务提醒</span></el-menu-item>
         </template>
         <el-menu-item index="/announcements" class="ann-menu">
-          <el-badge :is-dot="unreadCount > 0" :offset="[-4, 2]">
+          <el-badge :value="unreadCount > 0 ? unreadCount : ''" :hidden="unreadCount === 0" :offset="[-6, -2]">
             <el-icon><Notification /></el-icon>
           </el-badge>
           <span>公告栏</span>
@@ -135,11 +135,19 @@ async function confirmUnread() {
   }
 }
 
+function onAnnouncementsRead() {
+  loadUnread(false)
+}
+
 onMounted(() => {
   loadUnread(true)
   annTimer = setInterval(() => loadUnread(false), 60000)
+  window.addEventListener('announcements-read', onAnnouncementsRead)
 })
-onBeforeUnmount(() => { if (annTimer) clearInterval(annTimer) })
+onBeforeUnmount(() => {
+  if (annTimer) clearInterval(annTimer)
+  window.removeEventListener('announcements-read', onAnnouncementsRead)
+})
 
 function handleSelect(index) {
   // 编程式导航，确保每次点击必跳转，不依赖 el-menu 内部 router 机制
